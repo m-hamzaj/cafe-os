@@ -34,6 +34,42 @@ cafes later.
   invents a figure. Summaries are reused for 15 minutes.
 - **MCP server (`mcp/`):** lets AI assistants such as Claude Code, Claude
   Desktop or Cursor query the cafe and draft purchase orders. See below.
+- **WhatsApp orders (`/counter/whatsapp`):** customers order through a
+  WhatsApp bot that reads the live menu. Orders wait here for staff. See below.
+
+## WhatsApp orders
+
+A separate WhatsApp ordering bot (the `whatsapp-order-bot` project) connects
+to cafe-os over two key-protected routes:
+
+| Route | What it does |
+| --- | --- |
+| `GET /api/bot/menu` | Available items, in-stock options and the delivery rules |
+| `POST /api/bot/orders` | Places a customer's order. cafe-os prices it; the bot never does |
+
+**How an order moves:**
+1. The customer orders on WhatsApp, answering option questions (milk, extras)
+   from the cafe's own option groups. Required groups must be answered.
+2. The order arrives **open** on `/counter/whatsapp` with the customer's name,
+   phone, address, any special instructions and the delivery fee. Open orders
+   use no stock and don't count as sales.
+3. On delivery, staff press **Paid · cash** or **Paid · card**. Stock is then
+   deducted through the recipes and options, and each line's ingredient cost is
+   recorded, exactly like a counter sale. Or they **cancel** it, which changes
+   nothing else.
+
+Delivery fees are stored on the order, not as order lines, so sales, margins
+and COGS stay about food and drink. They are included in the cash/card totals,
+since the rider collects them. A retried request with the same order reference
+returns the existing order instead of creating a second one.
+
+**Settings** (environment variables):
+
+```bash
+WHATSAPP_BOT_SECRET=...                 # shared with the bot; unset means the bot routes refuse everything
+WHATSAPP_DELIVERY_FEE_CENTS=150         # flat delivery charge (default 0)
+WHATSAPP_FREE_DELIVERY_ABOVE_CENTS=2000 # optional: free delivery at or above this food total
+```
 
 ## MCP server
 
@@ -101,7 +137,7 @@ lib/queries/       SQL per area: menu, orders, inventory, costs, expenses, purch
 lib/llm/           Groq client and the insights narration
 mcp/               MCP server for AI assistants (server.ts starts it, tools.ts defines the tools)
 lib/               Shared rules: costs.ts, units.ts, reorder.ts, stock-reasons.ts, validation.ts, auth.ts
-app/counter/       Cashier screen
+app/counter/       Cashier screen, and WhatsApp orders (app/counter/whatsapp)
 app/owner/         Insights, sales, menu, inventory, purchasing, expenses
 app/api/           Route handlers
 scripts/seed.ts    Demo data

@@ -1,8 +1,137 @@
 import "server-only";
+import type postgres from "postgres";
 import { sql } from "@/lib/db";
 import { CAFE_TIMEZONE } from "@/lib/time";
 import { ingredientCostCents } from "@/lib/costs";
 import type { OrderLineInput, OrderWithLines, PaymentMethod } from "@/lib/types";
+
+export type Tx = postgres.TransactionSql;
+
+export interface PricedLine {
+  menuItemName: string;
+  unitPriceCents: number;
+  /** The chosen options, with their group names, as they'll be recorded. */
+  selected: Array<{ id: number; groupName: string; name: string; priceDeltaCents: number }>;
+}
+
+/**
+ * Checks a line's options against the menu (each must exist, required groups
+ * answered, single-choice groups not over-filled) and prices one unit at the
+ * menu's current price plus option deltas. Shared by the counter and WhatsApp
+ * orders so both price and validate a line the same way.
+ */
+export async function priceLine(tx: Tx, line: OrderLineInput): Promise<PricedLine> {
+  const [menuItem] = await tx`
+    select name, price_cents from menu_items where id = ${line.menuItemId}
+  `;
+  if (!menuItem) {
+    throw new Error(`Menu item ${line.menuItemId} does not exist.`);
+  }
+
+  const groups = await tx`
+    select id, name, is_required, allows_multiple
+    from menu_option_groups
+    where menu_item_id = ${line.menuItemId}
+  `;
+  const options = await tx`
+    select o.id, o.group_id, o.name, o.price_delta_cents
+    from menu_options o
+    join menu_option_groups g on g.id = o.group_id
+    where g.menu_item_id = ${line.menuItemId}
+    order by g.sort_order, g.id, o.sort_order, o.id
+  `;
+
+  const selectedIds = new Set(line.optionIds);
+  const selected = options.filter((o) => selectedIds.has(o.id));
+  if (selected.length !== selectedIds.size) {
+    throw new Error(`An option chosen for ${menuItem.name} is no longer on the menu.`);
+  }
+  for (const group of groups) {
+    const chosenCount = selected.filter((o) => o.group_id === group.id).length;
+    if (group.is_required && chosenCount === 0) {
+      throw new Error(`${menuItem.name} needs a choice for ${group.name}.`);
+    }
+    if (!group.allows_multiple && chosenCount > 1) {
+      throw new Error(`${menuItem.name} can only have one choice for ${group.name}.`);
+    }
+  }
+
+  const optionsTotal = selected.reduce((sum, o) => sum + Number(o.price_delta_cents), 0);
+  return {
+    menuItemName: menuItem.name,
+    // A discount option can't push a line below free.
+    unitPriceCents: Math.max(0, Number(menuItem.price_cents) + optionsTotal),
+    selected: selected.map((o) => ({
+      id: o.id,
+      groupName: groups.find((g) => g.id === o.group_id)!.name,
+      name: o.name,
+      priceDeltaCents: Number(o.price_delta_cents),
+    })),
+  };
+}
+
+/** What one unit consumes: the recipe, adjusted by the chosen options. */
+export async function ingredientUsage(tx: Tx, menuItemId: number, optionIds: number[]): Promise<Map<number, number>> {
+  const usedPerUnit = new Map<number, number>();
+  const recipeLines = await tx`
+    select inventory_item_id, quantity_used
+    from recipe_lines
+    where menu_item_id = ${menuItemId}
+  `;
+  for (const recipeLine of recipeLines) {
+    usedPerUnit.set(recipeLine.inventory_item_id, Number(recipeLine.quantity_used));
+  }
+  if (optionIds.length > 0) {
+    const adjustments = await tx`
+      select inventory_item_id, quantity_delta
+      from option_recipe_adjustments
+      where option_id = any(${optionIds})
+    `;
+    for (const adjustment of adjustments) {
+      const current = usedPerUnit.get(adjustment.inventory_item_id) ?? 0;
+      usedPerUnit.set(adjustment.inventory_item_id, current + Number(adjustment.quantity_delta));
+    }
+  }
+  return usedPerUnit;
+}
+
+/** The ingredient cost of one unit at today's ingredient costs (null if any is uncosted). */
+export async function usageCostCents(tx: Tx, usedPerUnit: Map<number, number>): Promise<number | null> {
+  const costRows =
+    usedPerUnit.size === 0
+      ? []
+      : await tx`
+          select id, unit_cost_cents from inventory_items where id = any(${[...usedPerUnit.keys()]})
+        `;
+  const costById = new Map<number, number | null>(
+    costRows.map((r) => [r.id, r.unit_cost_cents === null ? null : Number(r.unit_cost_cents)])
+  );
+  return ingredientCostCents(usedPerUnit, costById);
+}
+
+/** Takes what a line used out of stock. Scaled by how many were ordered and
+ * floored at zero, so an adjustment larger than the recipe can't add stock. */
+export async function deductStock(tx: Tx, usedPerUnit: Map<number, number>, quantity: number): Promise<void> {
+  for (const [inventoryItemId, perUnit] of usedPerUnit) {
+    const totalUsed = Math.max(0, perUnit) * quantity;
+    if (totalUsed === 0) continue;
+    await tx`
+      update inventory_items
+      set current_stock = current_stock - ${totalUsed}
+      where id = ${inventoryItemId}
+    `;
+  }
+}
+
+/** Records the options chosen on a sold line, names and prices as they are now. */
+export async function insertLineOptions(tx: Tx, orderLineId: number, selected: PricedLine["selected"]): Promise<void> {
+  for (const option of selected) {
+    await tx`
+      insert into order_line_options (order_line_id, option_id, group_name, option_name, price_delta_cents)
+      values (${orderLineId}, ${option.id}, ${option.groupName}, ${option.name}, ${option.priceDeltaCents})
+    `;
+  }
+}
 
 /**
  * Creates and immediately closes a paid order: inserts the order, its
@@ -38,106 +167,20 @@ export async function createPaidOrder(input: {
     let totalCents = 0;
 
     for (const line of input.lines) {
-      const [menuItem] = await tx`
-        select name, price_cents from menu_items where id = ${line.menuItemId}
-      `;
-      if (!menuItem) {
-        throw new Error(`Menu item ${line.menuItemId} does not exist.`);
-      }
+      const priced = await priceLine(tx, line);
+      totalCents += priced.unitPriceCents * line.quantity;
 
-      const groups = await tx`
-        select id, name, is_required, allows_multiple
-        from menu_option_groups
-        where menu_item_id = ${line.menuItemId}
-      `;
-      const options = await tx`
-        select o.id, o.group_id, o.name, o.price_delta_cents
-        from menu_options o
-        join menu_option_groups g on g.id = o.group_id
-        where g.menu_item_id = ${line.menuItemId}
-        order by g.sort_order, g.id, o.sort_order, o.id
-      `;
-
-      const selectedIds = new Set(line.optionIds);
-      const selected = options.filter((o) => selectedIds.has(o.id));
-      if (selected.length !== selectedIds.size) {
-        throw new Error(`An option chosen for ${menuItem.name} is no longer on the menu.`);
-      }
-      for (const group of groups) {
-        const chosenCount = selected.filter((o) => o.group_id === group.id).length;
-        if (group.is_required && chosenCount === 0) {
-          throw new Error(`${menuItem.name} needs a choice for ${group.name}.`);
-        }
-        if (!group.allows_multiple && chosenCount > 1) {
-          throw new Error(`${menuItem.name} can only have one choice for ${group.name}.`);
-        }
-      }
-
-      const optionsTotal = selected.reduce((sum, o) => sum + Number(o.price_delta_cents), 0);
-      // A discount option can't push a line below free.
-      const unitPriceCents = Math.max(0, Number(menuItem.price_cents) + optionsTotal);
-      totalCents += unitPriceCents * line.quantity;
-
-      // What one unit consumes: the recipe, adjusted by the chosen options.
-      const usedPerUnit = new Map<number, number>();
-      const recipeLines = await tx`
-        select inventory_item_id, quantity_used
-        from recipe_lines
-        where menu_item_id = ${line.menuItemId}
-      `;
-      for (const recipeLine of recipeLines) {
-        usedPerUnit.set(recipeLine.inventory_item_id, Number(recipeLine.quantity_used));
-      }
-      if (selected.length > 0) {
-        const adjustments = await tx`
-          select inventory_item_id, quantity_delta
-          from option_recipe_adjustments
-          where option_id = any(${selected.map((o) => o.id)})
-        `;
-        for (const adjustment of adjustments) {
-          const current = usedPerUnit.get(adjustment.inventory_item_id) ?? 0;
-          usedPerUnit.set(adjustment.inventory_item_id, current + Number(adjustment.quantity_delta));
-        }
-      }
-
-      // The ingredient cost of one unit, at today's ingredient costs, kept on
-      // the line so later price changes don't rewrite this sale's margin.
-      const costRows =
-        usedPerUnit.size === 0
-          ? []
-          : await tx`
-              select id, unit_cost_cents from inventory_items where id = any(${[...usedPerUnit.keys()]})
-            `;
-      const costById = new Map<number, number | null>(
-        costRows.map((r) => [r.id, r.unit_cost_cents === null ? null : Number(r.unit_cost_cents)])
-      );
-      const unitCostCents = ingredientCostCents(usedPerUnit, costById);
+      const usedPerUnit = await ingredientUsage(tx, line.menuItemId, line.optionIds);
+      // Kept on the line so later ingredient price changes don't rewrite this sale's margin.
+      const unitCostCents = await usageCostCents(tx, usedPerUnit);
 
       const [orderLine] = await tx`
         insert into order_lines (order_id, menu_item_id, quantity, unit_price_cents, unit_cost_cents)
-        values (${orderId}, ${line.menuItemId}, ${line.quantity}, ${unitPriceCents}, ${unitCostCents})
+        values (${orderId}, ${line.menuItemId}, ${line.quantity}, ${priced.unitPriceCents}, ${unitCostCents})
         returning id
       `;
-
-      for (const option of selected) {
-        const group = groups.find((g) => g.id === option.group_id)!;
-        await tx`
-          insert into order_line_options (order_line_id, option_id, group_name, option_name, price_delta_cents)
-          values (${orderLine.id}, ${option.id}, ${group.name}, ${option.name}, ${option.price_delta_cents})
-        `;
-      }
-
-      // Scaled by how many were ordered. Floored at zero so an adjustment
-      // larger than the recipe can't add stock by selling something.
-      for (const [inventoryItemId, perUnit] of usedPerUnit) {
-        const totalUsed = Math.max(0, perUnit) * line.quantity;
-        if (totalUsed === 0) continue;
-        await tx`
-          update inventory_items
-          set current_stock = current_stock - ${totalUsed}
-          where id = ${inventoryItemId}
-        `;
-      }
+      await insertLineOptions(tx, orderLine.id, priced.selected);
+      await deductStock(tx, usedPerUnit, line.quantity);
     }
 
     return { orderId, totalCents };
@@ -152,11 +195,14 @@ export interface PaymentSplit {
 }
 
 /** Paid sales split by cash and card, for today (on the cafe's calendar) and
- * the last 7 days, so the cash drawer can be checked against the till. */
+ * the last 7 days, so the cash drawer can be checked against the till.
+ * Includes delivery fees, since they're collected with the order. */
 export async function getPaymentSplits(): Promise<{ today: PaymentSplit; week: PaymentSplit }> {
   const rows = await sql`
     with paid as (
-      select o.id, o.payment_method, o.created_at, sum(ol.quantity * ol.unit_price_cents) as total
+      -- Delivery fees are cash taken too (WhatsApp orders), though not food sales.
+      select o.id, o.payment_method, o.created_at,
+             sum(ol.quantity * ol.unit_price_cents) + o.delivery_fee_cents as total
       from orders o
       join order_lines ol on ol.order_id = o.id
       where o.status = 'paid' and o.created_at >= now() - interval '7 days'

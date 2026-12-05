@@ -91,6 +91,17 @@ has the feature overview and setup; this file has the rules.
   with `CAFE_OS_MCP_ALLOW_WRITES=1` and only saves a draft previewed by
   `draft_purchase_order`. A new write tool must follow the same draft then
   confirm pattern. stdout is the protocol, so nothing in it may log there.
+- **WhatsApp orders are open until paid.** `lib/queries/whatsapp-orders.ts`
+  creates them `status = 'open'`, `source = 'whatsapp'`, priced and validated by
+  the same `priceLine()` as `createPaidOrder()`. They use no stock and stay out
+  of every report (all reports filter `status = 'paid'`, and any new one must
+  too). `payWhatsAppOrder()` deducts stock and records `unit_cost_cents` with the
+  same `ingredientUsage()` / `usageCostCents()` / `deductStock()` helpers the
+  counter uses; never add a separate path. Delivery fees live on
+  `orders.delivery_fee_cents`, worked out by cafe-os (`lib/whatsapp-config.ts`),
+  never sent by the bot; they count in payment splits but not in sales or COGS.
+  The bot routes (`/api/bot/*`) accept only `WHATSAPP_BOT_SECRET` and refuse
+  everything when it's unset; `external_ref` makes order creation idempotent.
 - **Cache Components is off** (`next.config.ts`) — this whole app is
   authenticated, per-request data with nothing to statically prerender.
   Don't re-enable it without restructuring every data-fetching page
