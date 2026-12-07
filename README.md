@@ -39,7 +39,8 @@ cafes later.
 
 ## WhatsApp orders
 
-A separate WhatsApp ordering bot (the `whatsapp-order-bot` project) connects
+A separate WhatsApp ordering bot
+([github.com/m-hamzaj/whatsapp-order-bot](https://github.com/m-hamzaj/whatsapp-order-bot)) connects
 to cafe-os over two key-protected routes:
 
 | Route | What it does |
