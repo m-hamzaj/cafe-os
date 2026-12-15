@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import WasteDialog from "@/components/WasteDialog";
+import { RustWordmark } from "@/components/RustBrand";
 
 export default function CounterTopBar({ staffName }: { staffName: string }) {
   const router = useRouter();
@@ -18,7 +19,7 @@ export default function CounterTopBar({ staffName }: { staffName: string }) {
 
   return (
     <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-4 sm:px-6">
-      <span className="font-display text-xl font-semibold text-ink">cafe-os</span>
+      <RustWordmark size={34} />
       <div className="flex items-center gap-4 text-sm text-muted">
         <Link
           href={onWhatsApp ? "/counter" : "/counter/whatsapp"}

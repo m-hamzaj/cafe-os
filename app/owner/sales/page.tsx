@@ -57,7 +57,7 @@ export default async function OwnerSalesPage({ searchParams }: { searchParams: P
   return (
     <div className="mx-auto max-w-3xl">
       <div className="mb-6 flex items-baseline justify-between">
-        <h1 className="font-display text-2xl font-semibold text-ink">Today&apos;s sales</h1>
+        <h1 className="font-display rust-squiggle text-3xl font-semibold text-ink">Today&apos;s sales</h1>
         <span className="font-display text-xl font-semibold text-ink">{formatCents(dayTotalCents)}</span>
       </div>
 
