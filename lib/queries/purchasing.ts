@@ -124,7 +124,13 @@ export async function receivePurchaseOrder(
       throw new PurchaseOrderError(`This order was already ${order.status}.`, 409);
     }
 
-    const lines = await tx`select id, inventory_item_id from purchase_order_lines where purchase_order_id = ${orderId}`;
+    // Ingredient id order, the same order sales lock stock in (deductStock), so
+    // receiving during a sale waits rather than deadlocks.
+    const lines = await tx`
+      select id, inventory_item_id from purchase_order_lines
+      where purchase_order_id = ${orderId}
+      order by inventory_item_id
+    `;
     const byId = new Map(received.map((r) => [r.lineId, r]));
     if (lines.length !== received.length || lines.some((l) => !byId.has(l.id))) {
       throw new PurchaseOrderError("Enter what arrived for every line on the order.", 400);

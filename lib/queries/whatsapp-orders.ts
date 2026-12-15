@@ -4,6 +4,7 @@ import { CAFE_TIMEZONE } from "@/lib/time";
 import { deliveryFeeFor, deliveryRules, type DeliveryRules } from "@/lib/whatsapp-config";
 import { getAvailableMenuItems, getOptionGroups } from "@/lib/queries/menu";
 import {
+  addLineUsage,
   deductStock,
   ingredientUsage,
   insertLineOptions,
@@ -139,13 +140,15 @@ export async function payWhatsAppOrder(orderId: number, paymentMethod: PaymentMe
       join order_lines ol on ol.id = olo.order_line_id
       where ol.order_id = ${orderId} and olo.option_id is not null
     `;
+    const usage = new Map<number, number>();
     for (const line of lines) {
       const optionIds = chosen.filter((c) => c.order_line_id === line.id).map((c) => c.option_id as number);
       const usedPerUnit = await ingredientUsage(tx, line.menu_item_id, optionIds);
       const unitCostCents = await usageCostCents(tx, usedPerUnit);
       await tx`update order_lines set unit_cost_cents = ${unitCostCents} where id = ${line.id}`;
-      await deductStock(tx, usedPerUnit, line.quantity);
+      addLineUsage(usage, usedPerUnit, line.quantity);
     }
+    await deductStock(tx, usage);
     await tx`
       update orders
       set status = 'paid', payment_method = ${paymentMethod}, staff_id = ${staffId}, closed_at = now()

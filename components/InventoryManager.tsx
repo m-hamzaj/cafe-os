@@ -603,7 +603,18 @@ export default function InventoryManager({
                         (showCountReason ? (
                           <span className={difference < 0 ? "text-warn" : "text-ink"}>
                             {" "}
-                            Difference: {formatSignedAmount(difference, item.unit)}. Stock will be set to what you counted.
+                            {unrecorded ? (
+                              // Stock is below zero but shown as 0: give the difference from the
+                              // 0 on screen, then what's actually saved, so the two can't be confused.
+                              <>
+                                Difference: {formatSignedAmount(counted!, item.unit)} against the 0 shown. With
+                                the {unrecorded} used without a recorded restock, this saves as{" "}
+                                {formatSignedAmount(difference, item.unit)}.
+                              </>
+                            ) : (
+                              <>Difference: {formatSignedAmount(difference, item.unit)}.</>
+                            )}{" "}
+                            Stock will be set to what you counted.
                           </span>
                         ) : (
                           <span className="text-good"> Matches.</span>
