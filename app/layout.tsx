@@ -5,7 +5,9 @@ import "./globals.css";
 const fraunces = Fraunces({
   variable: "--font-fraunces",
   subsets: ["latin"],
-  weight: ["500", "600"],
+  weight: "variable",
+  style: ["normal", "italic"],
+  axes: ["SOFT", "WONK"],
 });
 
 const plexSans = IBM_Plex_Sans({
@@ -15,7 +17,7 @@ const plexSans = IBM_Plex_Sans({
 });
 
 export const metadata: Metadata = {
-  title: "cafe-os",
+  title: "RUST Coffee Shop",
   description: "Order-taking, inventory, and AI-narrated daily insights for a single cafe.",
 };
 

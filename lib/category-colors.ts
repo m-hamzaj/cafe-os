@@ -1,8 +1,9 @@
-// Tile colours for the counter, which is always on its dark theme. Chosen to
-// stay readable as a tint behind light text and to differ from each other.
-// The first is a muted caramel, darker than the counter's amber selection
-// colour; none is close to its orange warning colour or its green background.
-const PALETTE = ["#c69a5b", "#7ea6e0", "#d9849a", "#a993d9", "#9cc472", "#5fb6d0", "#8fa0b8", "#b98fb0"];
+// Tile colours for the counter, which is always on its dark roast theme.
+// Earthy tones to match the RUST palette, chosen to stay readable as a tint
+// behind light text and to differ from each other. Ochre leads, so the most
+// common first category isn't confused with the terracotta selection colour,
+// and none is close to the coral warning colour.
+const PALETTE = ["#d2a456", "#93b07f", "#cf8f8f", "#7fa6a0", "#b38aae", "#c9b08a", "#8e9fc0", "#b97a5e"];
 
 /**
  * One colour per category, assigned in alphabetical order, so every category

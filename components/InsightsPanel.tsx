@@ -78,19 +78,24 @@ export default function InsightsPanel() {
       {/* AI summary -- always renders from the real data below regardless
           of whether this narration succeeded, per the graceful-degradation
           contract in lib/llm/insights.ts. */}
-      <div className="rounded-2xl border border-accent/40 bg-surface p-5">
-        <div className="mb-2 flex items-baseline justify-between gap-3">
-          <p className="text-sm font-semibold text-accent">Today, in brief</p>
+      <div className="relative overflow-hidden rounded-[1.75rem] bg-gradient-to-br from-brand to-[#6e2c2c] p-6 text-[#fbf6ee] sm:p-8">
+        <svg aria-hidden viewBox="0 0 200 200" className="pointer-events-none absolute -top-10 -right-10 h-56 w-56 opacity-90">
+          <circle cx="100" cy="100" r="70" fill="var(--accent)" opacity="0.55" />
+          <path d="M30 200V110c0-39 31-70 70-70s70 31 70 70v90" fill="none" stroke="var(--clay)" strokeWidth="2" opacity="0.6" />
+          <path d="M50 200v-86c0-28 22-50 50-50s50 22 50 50v86" fill="none" stroke="var(--clay)" strokeWidth="2" opacity="0.4" />
+        </svg>
+        <div className="relative mb-3 flex items-baseline justify-between gap-3">
+          <p className="font-display text-lg italic text-clay">Today, in brief</p>
           {summary && summaryAgeMinutes !== null && (
-            <p className="text-xs text-muted">
+            <p className="text-xs text-[#f1e6d6]/70">
               {summaryAgeMinutes === 0 ? "Written just now" : `Written ${summaryAgeMinutes} min ago`}
             </p>
           )}
         </div>
         {summary ? (
-          <p className="text-ink">{summary}</p>
+          <p className="relative max-w-[60ch] text-[1.05rem] leading-relaxed">{summary}</p>
         ) : (
-          <p className="text-sm text-muted">{summaryError ?? "Summary unavailable."}</p>
+          <p className="relative text-sm text-[#f1e6d6]/80">{summaryError ?? "Summary unavailable."}</p>
         )}
       </div>
 
@@ -136,7 +141,7 @@ export default function InsightsPanel() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="rounded-2xl border border-line bg-surface p-5">
-          <p className="mb-3 text-sm font-semibold text-muted">Top sellers (7 days)</p>
+          <p className="font-display mb-3 text-lg font-semibold text-brand">Top sellers <span className="text-sm font-normal italic text-muted">7 days</span></p>
           <ul className="flex flex-col gap-2">
             {data.topSellers.map((s) => (
               <li key={s.menuItemName} className="flex justify-between text-sm">
@@ -147,7 +152,7 @@ export default function InsightsPanel() {
           </ul>
         </div>
         <div className="rounded-2xl border border-line bg-surface p-5">
-          <p className="mb-3 text-sm font-semibold text-muted">Slowest sellers (7 days)</p>
+          <p className="font-display mb-3 text-lg font-semibold text-brand">Slowest sellers <span className="text-sm font-normal italic text-muted">7 days</span></p>
           <ul className="flex flex-col gap-2">
             {data.bottomSellers.map((s) => (
               <li key={s.menuItemName} className="flex justify-between text-sm">
@@ -164,9 +169,9 @@ export default function InsightsPanel() {
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="rounded-2xl border border-line bg-surface p-4">
-      <p className="text-xs text-muted">{label}</p>
-      <p className="font-display mt-1 text-xl font-semibold text-ink">{value}</p>
+    <div className="rounded-2xl border border-line border-t-4 border-t-accent bg-surface p-4">
+      <p className="text-xs uppercase tracking-[0.12em] text-muted">{label}</p>
+      <p className="font-display mt-1 text-2xl font-semibold text-brand">{value}</p>
       {sub && <p className="mt-0.5 text-xs text-muted">{sub}</p>}
     </div>
   );
