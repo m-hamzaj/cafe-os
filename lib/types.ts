@@ -90,6 +90,14 @@ export interface CostSummary {
   ingredientsWithoutCost: number;
   /** Rent, wages and other running costs falling in the same days. */
   expensesCents: number;
+  /** Paid to suppliers on purchase orders received in the same days (cash
+   * out, not a profit figure: COGS already covers ingredients used). */
+  stockPurchasesCents: number;
+  receivedPurchaseOrders: number;
+  /** Received lines with no price, so missing from stockPurchasesCents. */
+  unpricedPurchaseLines: number;
+  /** "Add stock" restocks in the same days, which carry no price. */
+  manualRestocks: number;
 }
 
 export type StockAdjustmentKind = "waste" | "count";

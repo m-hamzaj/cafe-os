@@ -68,6 +68,19 @@ export default function CostsCard({ costs }: { costs: CostSummary }) {
       warn: loss,
     },
     {
+      label: "Spent on stock",
+      value: formatCostCents(costs.stockPurchasesCents),
+      note: [
+        costs.receivedPurchaseOrders === 0
+          ? "no purchase orders received"
+          : `${plural(costs.receivedPurchaseOrders, "delivery", "deliveries")} received`,
+        costs.unpricedPurchaseLines > 0 && `${plural(costs.unpricedPurchaseLines, "line", "lines")} with no price`,
+        costs.manualRestocks > 0 && `${plural(costs.manualRestocks, "restock", "restocks")} with no price`,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    },
+    {
       label: "Stock on hand",
       value: formatCostCents(costs.stockValueCents),
       note:
@@ -90,7 +103,12 @@ export default function CostsCard({ costs }: { costs: CostSummary }) {
         ))}
       </dl>
       <p className="mt-4 text-xs text-muted">
-        Net profit = gross profit − waste − missing stock − expenses. Below zero, it shows as a net loss.{" "}
+        Net profit = gross profit − waste − missing stock − expenses. Below zero, it shows as a net loss. Spent on
+        stock is money paid to suppliers (from received{" "}
+        <Link href="/owner/purchasing" className="text-brand underline">
+          purchase orders
+        </Link>
+        ); it isn&apos;t taken off profit again, because ingredients already count as they&apos;re sold.{" "}
         <Link href="/owner/expenses" className="text-brand underline">
           {costs.expensesCents === 0 ? "Add rent, wages and bills" : "See expenses"}
         </Link>
