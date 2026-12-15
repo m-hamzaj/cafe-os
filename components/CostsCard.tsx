@@ -17,6 +17,16 @@ export default function CostsCard({ costs }: { costs: CostSummary }) {
   // Waste is a loss and a negative count difference is missing stock (a
   // positive one, stock found, adds back). Expenses are rent, wages and bills.
   const netProfit = grossProfit - costs.wasteCostCents + costs.countDifferenceCents - costs.expensesCents;
+  // Known when every sale had a cost, or when there were no sales at all (then
+  // it's just expenses and waste). A loss is shown as a loss, never as $0.
+  const netKnown = hasCostedSales || costs.salesCents === 0;
+  const loss = netKnown && netProfit < 0;
+  const lossReason =
+    costs.salesCents === 0
+      ? "no sales in this period, but expenses still count"
+      : costs.expensesCents > grossProfit
+        ? "expenses were more than gross profit"
+        : "after waste, missing stock and expenses";
 
   const rows: Array<{ label: string; value: string; note?: string; warn?: boolean }> = [
     { label: "Sales", value: formatCostCents(costs.salesCents) },
@@ -52,10 +62,10 @@ export default function CostsCard({ costs }: { costs: CostSummary }) {
       note: costs.expensesCents === 0 ? "none entered" : "rent, wages, bills",
     },
     {
-      label: "Net profit",
-      value: hasCostedSales ? formatCostCents(netProfit) : "—",
-      note: "after waste, missing stock and expenses",
-      warn: hasCostedSales && netProfit < 0,
+      label: loss ? "Net loss" : "Net profit",
+      value: netKnown ? formatCostCents(Math.abs(netProfit)) : "—",
+      note: loss ? lossReason : "after waste, missing stock and expenses",
+      warn: loss,
     },
     {
       label: "Stock on hand",
@@ -80,7 +90,7 @@ export default function CostsCard({ costs }: { costs: CostSummary }) {
         ))}
       </dl>
       <p className="mt-4 text-xs text-muted">
-        Net profit = gross profit − waste − missing stock − expenses.{" "}
+        Net profit = gross profit − waste − missing stock − expenses. Below zero, it shows as a net loss.{" "}
         <Link href="/owner/expenses" className="text-brand underline">
           {costs.expensesCents === 0 ? "Add rent, wages and bills" : "See expenses"}
         </Link>

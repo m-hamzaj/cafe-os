@@ -9,9 +9,11 @@ import {
   defaultInputUnit,
   formatAmount,
   formatSignedAmount,
+  formatStock,
   formatUnitCost,
   toInputValue,
   toStoredQuantity,
+  unrecordedStock,
 } from "@/lib/units";
 import type { InventoryActivity, InventoryItem, StockAdjustment } from "@/lib/types";
 import UnitSelect from "./UnitSelect";
@@ -269,6 +271,8 @@ export default function InventoryManager({
           const point = reorderPoint(usage, item.leadTimeDays, item.safetyStock);
           const reorderNow = needsReorder(item.currentStock, point);
           const incoming = onOrder[item.id] ?? 0;
+          const out = item.currentStock <= 0;
+          const unrecorded = unrecordedStock(item.currentStock, item.unit);
 
           return (
             <div
@@ -278,7 +282,12 @@ export default function InventoryManager({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-ink">
-                    {item.name} {low && <span className="ml-2 text-xs font-semibold text-warn">Low stock</span>}
+                    {item.name}{" "}
+                    {out ? (
+                      <span className="ml-2 text-xs font-semibold text-warn">Out of stock</span>
+                    ) : (
+                      low && <span className="ml-2 text-xs font-semibold text-warn">Low stock</span>
+                    )}
                     {reorderNow &&
                       (incoming > 0 ? (
                         <span className="ml-2 rounded-full bg-line px-2 py-0.5 text-xs font-semibold text-ink">On order</span>
@@ -289,10 +298,15 @@ export default function InventoryManager({
                       ))}
                   </p>
                   <p className="text-sm text-muted">
-                    {formatAmount(item.currentStock, item.unit)} on hand · alert below{" "}
+                    {formatStock(item.currentStock, item.unit)} on hand · alert below{" "}
                     {formatAmount(item.lowStockThreshold, item.unit)}
                     {incoming > 0 && ` · ${formatAmount(incoming, item.unit)} on order`}
                   </p>
+                  {unrecorded && (
+                    <p className="text-xs text-warn">
+                      {unrecorded} more was used than recorded. Add the restock you missed, or save a stock count.
+                    </p>
+                  )}
                   <p className="text-xs text-muted">
                     {countedLabel(stats.daysSinceCount)}
                     {stats.wasted > 0 && ` · ${formatAmount(stats.wasted, item.unit)} wasted`}
@@ -583,7 +597,8 @@ export default function InventoryManager({
                   </div>
                   {open === "count" && (
                     <p className="text-sm text-muted">
-                      System expects {formatAmount(item.currentStock, item.unit)}.
+                      System expects {formatStock(item.currentStock, item.unit)}
+                      {unrecorded && ` (${unrecorded} more was used than recorded)`}.
                       {difference !== null &&
                         (showCountReason ? (
                           <span className={difference < 0 ? "text-warn" : "text-ink"}>

@@ -1,7 +1,7 @@
 import "server-only";
 import { callGroq, type GroqMessage } from "@/lib/llm/groq-client";
 import { needsReorder } from "@/lib/reorder";
-import { formatAmount } from "@/lib/units";
+import { formatAmount, formatStock, unrecordedStock } from "@/lib/units";
 import { getCachedInsightSummary, saveInsightSummary, type InsightData } from "@/lib/queries/insights";
 
 // Reopening the dashboard within this window reuses the last summary, which
@@ -32,8 +32,10 @@ function formatInsightData(data: InsightData): string {
 
   lines.push("\nSTOCK RUNWAY:");
   for (const r of data.stockRunway) {
-    const runway =
-      r.daysRemaining === null
+    const unrecorded = unrecordedStock(r.currentStock, r.unit);
+    const runway = unrecorded
+      ? `out of stock: ${unrecorded} more was used than recorded, so a restock or stock count is missing`
+      : r.daysRemaining === null
         ? "no recent usage, can't estimate runway"
         : `about ${r.daysRemaining.toFixed(1)} days remaining at the current usage rate (sales plus logged waste)`;
     // Something already on order shouldn't be reported as needing an order.
@@ -45,7 +47,7 @@ function formatInsightData(data: InsightData): string {
       : r.onOrder > 0
         ? `; ${onOrder}`
         : "";
-    lines.push(`- ${r.inventoryItemName}: ${formatAmount(r.currentStock, r.unit)} in stock, ${runway}${reorder}`);
+    lines.push(`- ${r.inventoryItemName}: ${formatStock(r.currentStock, r.unit)} in stock, ${runway}${reorder}`);
   }
 
   lines.push("\nLOGGED WASTE (last 7 days):");
