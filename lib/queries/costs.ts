@@ -15,7 +15,7 @@ export const COST_LOOKBACK_DAYS = 7;
  * instead of being estimated.
  */
 export async function getCostSummary(): Promise<CostSummary> {
-  const [[sales], [adjustments], [stock], expenses] = await Promise.all([
+  const [[sales], [adjustments], [stock], [purchases], expenses] = await Promise.all([
     sql`
       select coalesce(sum(ol.quantity * ol.unit_price_cents), 0) as sales_cents,
              coalesce(sum(ol.quantity * ol.unit_price_cents) filter (where ol.unit_cost_cents is not null), 0)
@@ -43,6 +43,29 @@ export async function getCostSummary(): Promise<CostSummary> {
              count(*) filter (where unit_cost_cents is null)::integer as ingredients_without_cost
       from inventory_items
     `,
+    // Money paid to suppliers: what arrived on purchase orders received in the
+    // window, at the price paid. Quick "Add stock" restocks carry no price, so
+    // they're only counted. Not part of net profit: COGS already counts
+    // ingredients as they're sold, and counting the purchase too would double it.
+    sql`
+      select
+        (select coalesce(sum(l.quantity_received * l.unit_cost_cents), 0)
+           from purchase_order_lines l join purchase_orders p on p.id = l.purchase_order_id
+           where p.status = 'received' and p.closed_at >= now() - (${COST_LOOKBACK_DAYS} || ' days')::interval)
+          as spent_cents,
+        (select count(*)::integer from purchase_orders p
+           where p.status = 'received' and p.closed_at >= now() - (${COST_LOOKBACK_DAYS} || ' days')::interval)
+          as received_orders,
+        (select count(*)::integer
+           from purchase_order_lines l join purchase_orders p on p.id = l.purchase_order_id
+           where p.status = 'received' and l.quantity_received > 0 and l.unit_cost_cents is null
+             and p.closed_at >= now() - (${COST_LOOKBACK_DAYS} || ' days')::interval)
+          as unpriced_lines,
+        (select count(*)::integer from stock_entries e
+           where e.purchase_order_line_id is null
+             and e.created_at >= now() - (${COST_LOOKBACK_DAYS} || ' days')::interval)
+          as manual_restocks
+    `,
     getExpenses(COST_LOOKBACK_DAYS),
   ]);
 
@@ -59,6 +82,10 @@ export async function getCostSummary(): Promise<CostSummary> {
     stockValueCents: Number(stock.stock_value_cents),
     ingredientsWithoutCost: stock.ingredients_without_cost,
     expensesCents: expenses.reduce((sum, e) => sum + e.rangeCents, 0),
+    stockPurchasesCents: Number(purchases.spent_cents),
+    receivedPurchaseOrders: purchases.received_orders,
+    unpricedPurchaseLines: purchases.unpriced_lines,
+    manualRestocks: purchases.manual_restocks,
   };
 }
 
