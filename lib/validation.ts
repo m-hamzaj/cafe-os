@@ -17,6 +17,26 @@ export const createOrderSchema = z.object({
   paymentMethod: z.enum(["cash", "card"]),
 });
 
+// An order sent by the WhatsApp bot. Prices aren't accepted from the bot:
+// cafe-os prices every line itself.
+export const whatsAppOrderSchema = z.object({
+  externalRef: z.string().trim().min(8).max(80),
+  customerName: z.string().trim().min(1).max(60),
+  customerPhone: z.string().trim().regex(/^\+?[0-9A-Za-z:_-]{4,40}$/, "Invalid phone."),
+  deliveryAddress: z.string().trim().min(5).max(200),
+  note: z
+    .string()
+    .trim()
+    .max(300)
+    .optional()
+    .transform((t) => t || undefined),
+  lines: z.array(orderLineSchema).min(1).max(30),
+});
+
+export const payWhatsAppOrderSchema = z.object({
+  paymentMethod: z.enum(["cash", "card"]),
+});
+
 export const menuItemSchema = z.object({
   name: z.string().trim().min(1).max(80),
   category: z.string().trim().min(1).max(40),

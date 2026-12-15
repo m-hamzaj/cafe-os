@@ -153,6 +153,25 @@ export interface OrderWithLines extends Order {
   }>;
 }
 
+/** An order from the WhatsApp bot: open until it's paid on delivery or cancelled. */
+export interface WhatsAppOrder {
+  id: number;
+  status: OrderStatus;
+  paymentMethod: PaymentMethod | null;
+  customerName: string;
+  customerPhone: string;
+  deliveryAddress: string;
+  note: string | null;
+  /** Food and drink only; the delivery fee is kept separate. */
+  subtotalCents: number;
+  deliveryFeeCents: number;
+  /** What the customer pays: subtotal plus delivery. */
+  totalCents: number;
+  createdAt: string;
+  closedAt: string | null;
+  lines: Array<{ name: string; quantity: number; unitPriceCents: number; optionNames: string[] }>;
+}
+
 export type ExpenseFrequency = "once" | "weekly" | "monthly";
 
 /** A running cost that isn't an ingredient (rent, wages, bills). */

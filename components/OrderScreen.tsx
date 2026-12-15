@@ -188,10 +188,14 @@ export default function OrderScreen() {
                   backgroundColor: `color-mix(in srgb, ${color} 26%, var(--surface))`,
                   borderColor: `color-mix(in srgb, ${color} 60%, var(--line))`,
                 }}
-                className="flex flex-col items-start gap-1 rounded-2xl border p-4 text-left transition-transform active:scale-95"
+                className="relative flex flex-col items-start gap-1 overflow-hidden rounded-[1.5rem] border p-4 text-left transition-transform active:scale-95"
               >
+                <svg aria-hidden viewBox="0 0 40 40" className="pointer-events-none absolute -top-2 -right-2 h-14 w-14 opacity-40">
+                  <path d="M6 40V20a14 14 0 0 1 28 0v20" fill="none" stroke={color} strokeWidth="3" />
+                  <circle cx="20" cy="22" r="6" fill={color} />
+                </svg>
                 <span aria-hidden className="mb-1 h-1 w-8 rounded-full" style={{ backgroundColor: color }} />
-                <span className="text-base font-medium text-ink">{item.name}</span>
+                <span className="font-display text-lg font-medium text-ink">{item.name}</span>
                 <span className="text-sm text-muted">
                   {formatCents(item.priceCents)}
                   {item.optionGroups.length > 0 && " · options"}

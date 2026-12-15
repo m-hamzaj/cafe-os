@@ -202,6 +202,25 @@ create table if not exists expenses (
   created_at    timestamptz not null default now()
 );
 
+-- Orders that come from outside the counter: the WhatsApp ordering bot. A counter
+-- sale is paid on the spot. A WhatsApp order is cash on delivery, so it waits as
+-- 'open' (no stock used, not in sales) until staff mark it paid, which deducts
+-- stock through recipe_lines like a counter sale, or cancel it.
+alter table orders add column if not exists source text not null default 'counter'
+  check (source in ('counter', 'whatsapp'));
+alter table orders add column if not exists customer_name text;
+alter table orders add column if not exists customer_phone text;
+alter table orders add column if not exists delivery_address text;
+-- "Less sugar, extra hot": shown to staff, never changes price or stock.
+alter table orders add column if not exists customer_note text;
+-- Kept off order_lines so sales, margins and COGS stay about food and drink;
+-- included in the cash taken (payment splits).
+alter table orders add column if not exists delivery_fee_cents integer not null default 0
+  check (delivery_fee_cents >= 0);
+-- The bot's own id for the order, so a retried request can't create it twice.
+alter table orders add column if not exists external_ref text unique;
+
+create index if not exists idx_orders_source_status on orders(source, status);
 create index if not exists idx_order_lines_order_id on order_lines(order_id);
 create index if not exists idx_order_lines_menu_item_id on order_lines(menu_item_id);
 create index if not exists idx_orders_created_at on orders(created_at);

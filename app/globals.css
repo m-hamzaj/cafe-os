@@ -2,32 +2,37 @@
 @import "./tokens.css";
 @import "./base.css" layer(base);
 
+/* RUST Coffee Shop palette: beige paper, dusky red, terracotta. */
 :root {
-  /* Owner/dashboard mode: calm, warm, data-forward. */
-  --bg: #f6f3ec;
-  --surface: #ffffff;
-  --ink: #241f1a;
-  --muted: #7a7267;
-  --line: #e4ddd0;
-  --brand: #2f4a3c;      /* deep spruce green -- the "cafe" color, deliberately not brown/terracotta */
-  --accent: #d79b3c;     /* warm amber, used sparingly for emphasis/CTAs */
-  --accent-ink: #241f1a;
-  --good: #3a6b4c;
-  --warn: #b5541f;
+  /* Owner/dashboard mode: warm parchment, calm and data-forward. */
+  --bg: #f1e6d6;          /* beige paper */
+  --surface: #fbf6ee;     /* cream card */
+  --ink: #2e1b17;         /* espresso */
+  --muted: #7f665b;
+  --line: #e3d2bd;
+  --brand: #8a3b3b;       /* dusky red -- the RUST colour */
+  --accent: #b35a36;      /* terracotta, for emphasis and CTAs */
+  --accent-ink: #fff8ef;
+  --good: #5d7a48;        /* olive */
+  --warn: #c2362a;        /* brighter brick, kept apart from the muted brand red */
+  --clay: #d9a184;        /* soft terracotta for decoration only */
+  --rose: #c98b84;        /* dusty rose for decoration only */
 }
 
 [data-mode="counter"] {
-  /* Order-taking mode: dark, high-contrast, built for speed under a rush. */
-  --bg: #15201a;
-  --surface: #1d2b23;
-  --ink: #f3efe6;
-  --muted: #9fb0a5;
-  --line: #2c3c32;
-  --brand: #e8c77e;      /* amber reads as the primary accent on dark */
-  --accent: #e8c77e;
-  --accent-ink: #15201a;
-  --good: #7fd19a;
-  --warn: #e8946a;
+  /* Order-taking mode: dark roast, high-contrast, built for speed under a rush. */
+  --bg: #1e1412;
+  --surface: #2a1c19;
+  --ink: #f5eadd;
+  --muted: #bba292;
+  --line: #3e2b26;
+  --brand: #e3895d;       /* light terracotta reads as the primary accent on dark */
+  --accent: #e3895d;
+  --accent-ink: #1e1412;
+  --good: #a3c78c;
+  --warn: #f0877a;
+  --clay: #7a3f2c;
+  --rose: #6b2f2f;
 }
 
 @theme inline {
@@ -41,6 +46,8 @@
   --color-accent-ink: var(--accent-ink);
   --color-good: var(--good);
   --color-warn: var(--warn);
+  --color-clay: var(--clay);
+  --color-rose: var(--rose);
   --font-display: var(--font-fraunces);
   --font-sans: var(--font-plex-sans);
 }
@@ -49,6 +56,54 @@ body {
   background: var(--bg);
   color: var(--ink);
 }
+
+/* Paper grain over the whole app: a fixed, non-interactive noise layer so
+   flat fills read as printed card stock rather than screen colour. */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-tooltip);
+  pointer-events: none;
+  opacity: 0.08;
+  mix-blend-mode: multiply;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.2 0 0 0 0 0.15 0 0 0 1 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+body:has([data-mode="counter"])::before { mix-blend-mode: screen; opacity: 0.05; }
+
+/* Soft colour washes behind the owner screens: terracotta top right, dusky
+   rose bottom left, like pigment bleeding into paper. */
+.rust-wash {
+  background:
+    radial-gradient(60rem 30rem at 100% -10%, color-mix(in oklab, var(--clay) 45%, transparent), transparent 70%),
+    radial-gradient(50rem 28rem at -10% 110%, color-mix(in oklab, var(--rose) 35%, transparent), transparent 70%),
+    var(--bg);
+}
+
+/* Cards across the app share the cream surface; give them a warm lift. */
+.bg-surface.border {
+  box-shadow: 0 1px 0 color-mix(in oklab, var(--ink) 4%, transparent),
+    0 8px 24px -16px color-mix(in oklab, var(--brand) 35%, transparent);
+}
+[data-mode="counter"] .bg-surface.border { box-shadow: none; }
+
+/* Hand-drawn style underline for the active nav item and headings. */
+.rust-squiggle {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='6' viewBox='0 0 40 6'%3E%3Cpath d='M0 3 Q5 0 10 3 T20 3 T30 3 T40 3' fill='none' stroke='%23b35a36' stroke-width='1.6'/%3E%3C/svg%3E");
+  background-repeat: repeat-x;
+  background-position: 0 100%;
+  background-size: 20px 5px;
+  padding-bottom: 6px;
+}
+
+@keyframes rust-steam {
+  0% { transform: translateY(2px); opacity: 0; }
+  40% { opacity: 0.9; }
+  100% { transform: translateY(-6px); opacity: 0; }
+}
+.rust-steam path { animation: rust-steam 3.2s var(--ease-in-out) infinite; }
+.rust-steam path:nth-child(2) { animation-delay: 0.9s; }
+.rust-steam path:nth-child(3) { animation-delay: 1.8s; }
 
 /* Large, deliberate touch targets for the counter screen -- a cashier
    taps fast, under pressure, sometimes one-handed. */
