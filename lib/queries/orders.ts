@@ -109,12 +109,23 @@ export async function usageCostCents(tx: Tx, usedPerUnit: Map<number, number>): 
   return ingredientCostCents(usedPerUnit, costById);
 }
 
-/** Takes what a line used out of stock. Scaled by how many were ordered and
- * floored at zero, so an adjustment larger than the recipe can't add stock. */
-export async function deductStock(tx: Tx, usedPerUnit: Map<number, number>, quantity: number): Promise<void> {
+/** Adds what one line uses to an order's running total, per ingredient.
+ * Scaled by how many were ordered and floored at zero per unit, so an
+ * adjustment larger than the recipe can't add stock. */
+export function addLineUsage(totals: Map<number, number>, usedPerUnit: Map<number, number>, quantity: number): void {
   for (const [inventoryItemId, perUnit] of usedPerUnit) {
-    const totalUsed = Math.max(0, perUnit) * quantity;
-    if (totalUsed === 0) continue;
+    const used = Math.max(0, perUnit) * quantity;
+    if (used > 0) totals.set(inventoryItemId, (totals.get(inventoryItemId) ?? 0) + used);
+  }
+}
+
+/** Takes a whole order's ingredient usage (from addLineUsage) out of stock,
+ * once per ingredient and in id order. Two checkouts at the same moment then
+ * lock shared ingredients in the same order and one simply waits, instead of
+ * locking them in opposite orders and deadlocking, which makes Postgres cancel
+ * one of them and fails that cashier's sale. */
+export async function deductStock(tx: Tx, totals: Map<number, number>): Promise<void> {
+  for (const [inventoryItemId, totalUsed] of [...totals].sort(([a], [b]) => a - b)) {
     await tx`
       update inventory_items
       set current_stock = current_stock - ${totalUsed}
@@ -165,6 +176,7 @@ export async function createPaidOrder(input: {
     const orderId: number = order.id;
 
     let totalCents = 0;
+    const usage = new Map<number, number>();
 
     for (const line of input.lines) {
       const priced = await priceLine(tx, line);
@@ -180,8 +192,9 @@ export async function createPaidOrder(input: {
         returning id
       `;
       await insertLineOptions(tx, orderLine.id, priced.selected);
-      await deductStock(tx, usedPerUnit, line.quantity);
+      addLineUsage(usage, usedPerUnit, line.quantity);
     }
+    await deductStock(tx, usage);
 
     return { orderId, totalCents };
   });

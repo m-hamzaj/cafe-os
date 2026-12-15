@@ -242,6 +242,9 @@ export function buildServer(): McpServer {
       const grossProfit = c.costedSalesCents - c.cogsCents;
       const netProfit = grossProfit - c.wasteCostCents + c.countDifferenceCents - c.expensesCents;
       const hasCostedSales = c.costedSalesCents > 0;
+      // Same rule as the dashboard: with no sales at all, net profit is still
+      // known (expenses and waste, so usually a loss).
+      const netKnown = hasCostedSales || c.salesCents === 0;
       return json({
         days: c.days,
         sales: money(c.salesCents),
@@ -252,7 +255,7 @@ export function buildServer(): McpServer {
         waste: money(c.wasteCostCents),
         countDifferences: money(c.countDifferenceCents),
         expenses: money(c.expensesCents),
-        netProfit: hasCostedSales ? money(netProfit) : null,
+        netProfit: netKnown ? money(netProfit) : null,
         stockValue: money(c.stockValueCents),
         dataGaps: {
           salesLinesWithoutCost: c.uncostedLines,
@@ -262,7 +265,8 @@ export function buildServer(): McpServer {
         },
         note:
           "Gross and net profit cover only sales whose ingredient cost was known. netProfit = grossProfit − " +
-          "waste + countDifferences − expenses. Negative countDifferences means stock went missing.",
+          "waste + countDifferences − expenses; negative means a loss, and with no sales it is still given. " +
+          "Negative countDifferences means stock went missing.",
       });
     }
   );
