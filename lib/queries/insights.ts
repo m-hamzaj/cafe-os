@@ -296,7 +296,8 @@ async function getStockRunway(): Promise<StockRunway[]> {
       unit: r.unit,
       currentStock,
       dailyConsumptionRate: dailyRate,
-      daysRemaining: dailyRate > 0 ? currentStock / dailyRate : null,
+      // Stock below zero (more sold than recorded) means none left, not negative days.
+      daysRemaining: dailyRate > 0 ? Math.max(0, currentStock) / dailyRate : null,
       leadTimeDays,
       reorderPoint: reorderPoint(dailyRate, leadTimeDays, safetyStock),
       onOrder: Number(r.on_order),

@@ -27,6 +27,19 @@ export function formatAmount(quantity: number, unit: string): string {
   return `${formatNumber(quantity)} ${unit}`;
 }
 
+/** Stock as an owner should read it: never below zero. Stock goes negative in
+ * the database when more is sold than was recorded (checkout never blocks on
+ * inventory), and that gap is kept there; the screen shows 0 instead, plus
+ * `unrecordedStock()` to explain it. */
+export function formatStock(quantity: number, unit: string): string {
+  return formatAmount(Math.max(0, quantity), unit);
+}
+
+/** How much more was used than recorded ("2.15 L"), or null if stock isn't below zero. */
+export function unrecordedStock(quantity: number, unit: string): string | null {
+  return quantity < 0 ? formatAmount(-quantity, unit) : null;
+}
+
 /** "+1.2 L", "−350 ml", "0 ml". */
 export function formatSignedAmount(quantity: number, unit: string): string {
   const sign = quantity > 0 ? "+" : quantity < 0 ? "−" : "";

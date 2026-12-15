@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import CostsCard from "@/components/CostsCard";
 import type { CostSummary } from "@/lib/types";
 import { needsReorder } from "@/lib/reorder";
-import { formatAmount } from "@/lib/units";
+import { formatAmount, formatStock } from "@/lib/units";
 
 interface TopSeller {
   menuItemName: string;
@@ -126,8 +126,12 @@ export default function InsightsPanel() {
                     <span className="font-semibold text-warn">order now, </span>
                   )
                 )}
-                {r.daysRemaining === null ? "no recent usage" : `~${r.daysRemaining.toFixed(1)} days left`} (
-                {formatAmount(r.currentStock, r.unit)}
+                {r.currentStock <= 0
+                  ? "out of stock"
+                  : r.daysRemaining === null
+                    ? "no recent usage"
+                    : `~${r.daysRemaining.toFixed(1)} days left`}{" "}
+                ({formatStock(r.currentStock, r.unit)}
                 {needsReorder(r.currentStock, r.reorderPoint) &&
                   `, reorder point ${formatAmount(r.reorderPoint!, r.unit)}, ${r.leadTimeDays}-day lead time`}
                 )
